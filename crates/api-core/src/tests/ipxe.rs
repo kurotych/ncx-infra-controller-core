@@ -509,6 +509,7 @@ async fn test_pxe_instance(pool: sqlx::PgPool) {
                     previous_reset_time: Some(Utc::now().timestamp()),
                     reset_retry_count: 0,
                 },
+                retry_count: 0,
             },
         },
         &env.pool,

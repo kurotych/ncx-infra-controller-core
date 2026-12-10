@@ -2171,7 +2171,10 @@ impl ManagedHostState {
 
     pub fn get_host_repro_retry_count(&self) -> u32 {
         match self {
-            ManagedHostState::HostReprovision { retry_count, .. } => *retry_count,
+            ManagedHostState::HostReprovision { retry_count, .. }
+            | ManagedHostState::Assigned {
+                instance_state: InstanceState::HostReprovision { retry_count, .. },
+            } => *retry_count,
             _ => 0,
         }
     }
@@ -2183,6 +2186,9 @@ impl ManagedHostState {
         matches!(
             self,
             ManagedHostState::HostReprovision { retry_count, .. }
+                | ManagedHostState::Assigned {
+                    instance_state: InstanceState::HostReprovision { retry_count, .. },
+                }
                 if *retry_count >= max_retries
         )
     }
@@ -2973,6 +2979,10 @@ pub enum InstanceState {
     },
     HostReprovision {
         reprovision_state: HostReprovisionState,
+        /// Number of firmware upgrade retries that this reprovision used.
+        /// Defaults to 0 for a state stored before the count existed.
+        #[serde(default)]
+        retry_count: u32,
     },
     NetworkConfigUpdate {
         network_config_update_state: NetworkConfigUpdateState,
@@ -4297,6 +4307,7 @@ mod tests {
         let state = ManagedHostState::Assigned {
             instance_state: InstanceState::HostReprovision {
                 reprovision_state: queued,
+                retry_count: 0,
             },
         };
 
@@ -5772,6 +5783,24 @@ mod tests {
                     instance_state: InstanceState::HostPlatformConfiguration {
                         platform_config_state:
                             HostPlatformConfigurationState::PollingBiosSetup { retry_count: 0 },
+                    },
+                }),
+            }
+
+            "assigned host reprovision stored before the retry count existed" {
+                r#"{"state":"assigned","instance_state":{"state":"hostreprovision","reprovision_state":"waitingforrackfirmwareupgrade"}}"# => Yields(ManagedHostState::Assigned {
+                    instance_state: InstanceState::HostReprovision {
+                        reprovision_state: HostReprovisionState::WaitingForRackFirmwareUpgrade,
+                        retry_count: 0,
+                    },
+                }),
+            }
+
+            "assigned host reprovision, explicit retry count" {
+                r#"{"state":"assigned","instance_state":{"state":"hostreprovision","reprovision_state":"waitingforrackfirmwareupgrade","retry_count":3}}"# => Yields(ManagedHostState::Assigned {
+                    instance_state: InstanceState::HostReprovision {
+                        reprovision_state: HostReprovisionState::WaitingForRackFirmwareUpgrade,
+                        retry_count: 3,
                     },
                 }),
             }

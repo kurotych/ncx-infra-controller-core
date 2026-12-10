@@ -289,6 +289,7 @@ async fn assigned_waiting_for_scout_upgrade_returns_task(pool: PgPool) {
                 task_json,
                 result: None,
             },
+            retry_count: 0,
         },
     })
     .await;
@@ -428,6 +429,7 @@ async fn assigned_waiting_for_scout_upgrade_returns_task(pool: PgPool) {
                         deadline,
                         ..
                     },
+                ..
             },
     } = delivered.current_state()
     else {

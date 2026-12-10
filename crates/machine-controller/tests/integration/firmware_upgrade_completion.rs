@@ -442,6 +442,7 @@ async fn scout_poll_starts_completion_budget_once(pool: PgPool) {
                 ManagedHostState::Assigned {
                     instance_state: model::machine::InstanceState::HostReprovision {
                         reprovision_state,
+                        retry_count: 0,
                     },
                 }
             } else {
@@ -937,43 +938,63 @@ async fn missing_firmware_config_keeps_lockdown_off_when_profile_disables_it(poo
     );
 }
 
-/// An assigned host has no stored retry count, so
-/// `max_firmware_upgrade_retries` does not apply to it. Even with the value 0
-/// it retries after the retry interval.
+/// An assigned host stores its retry count in `Assigned/HostReprovision`, so
+/// `max_firmware_upgrade_retries` limits it. A retry adds 1 to the stored
+/// count. At the limit the host stays in `FailedFirmwareUpgrade`.
 #[sqlx_test]
-async fn assigned_host_failed_firmware_upgrade_retries_with_zero_retry_limit(pool: PgPool) {
+async fn assigned_host_failed_firmware_upgrade_stops_at_the_retry_limit(pool: PgPool) {
+    const MAX_RETRIES: u32 = 1;
     let retry_interval = chrono::TimeDelta::minutes(15);
     let TestContext { mut env, mh } = TestContext::init_with_runtime(pool, |config| {
         config.firmware_global.host_firmware_upgrade_retry_interval = retry_interval;
-        config.firmware_global.max_firmware_upgrade_retries = 0;
+        config.firmware_global.max_firmware_upgrade_retries = MAX_RETRIES;
     })
     .await;
     // The controller handles `Assigned` states only for a host with an instance.
     crate::rack_firmware_upgrade::create_instance(&env.test_harness, &mh).await;
 
-    mh.advance_state(ManagedHostState::Assigned {
-        instance_state: model::machine::InstanceState::HostReprovision {
-            reprovision_state: HostReprovisionState::FailedFirmwareUpgrade {
-                firmware_type: FirmwareComponentType::Bmc,
-                report_time: Some(chrono::Utc::now() - chrono::TimeDelta::minutes(20)),
-                reason: Some("scout upgrade failed".to_string()),
-            },
-        },
-    })
-    .await;
-    env.run_single_iteration().await;
-
-    let machine = mh.host.machine().await;
-    assert!(
-        matches!(
-            machine.current_state(),
-            ManagedHostState::Assigned {
-                instance_state: model::machine::InstanceState::HostReprovision {
-                    reprovision_state: HostReprovisionState::CheckingFirmwareV2 { .. },
+    // (scenario, stored count, a retry is expected, count after the pass)
+    let cases = [
+        ("a retry is left", 0, true, 1),
+        ("the limit is reached", MAX_RETRIES, false, MAX_RETRIES),
+    ];
+    for (scenario, stored_count, expect_retry, expect_count) in cases {
+        mh.advance_state(ManagedHostState::Assigned {
+            instance_state: model::machine::InstanceState::HostReprovision {
+                reprovision_state: HostReprovisionState::FailedFirmwareUpgrade {
+                    firmware_type: FirmwareComponentType::Bmc,
+                    report_time: Some(chrono::Utc::now() - chrono::TimeDelta::minutes(20)),
+                    reason: Some("scout upgrade failed".to_string()),
                 },
-            }
-        ),
-        "expected a retry (CheckingFirmwareV2), got {:?}",
-        machine.current_state(),
-    );
+                retry_count: stored_count,
+            },
+        })
+        .await;
+        env.run_single_iteration().await;
+
+        let machine = mh.host.machine().await;
+        let ManagedHostState::Assigned {
+            instance_state:
+                model::machine::InstanceState::HostReprovision {
+                    reprovision_state,
+                    retry_count,
+                },
+        } = machine.current_state()
+        else {
+            panic!(
+                "{scenario}: not in Assigned/HostReprovision: {:?}",
+                machine.current_state()
+            );
+        };
+        let retried = match reprovision_state {
+            HostReprovisionState::CheckingFirmwareV2 { .. } => true,
+            HostReprovisionState::FailedFirmwareUpgrade { .. } => false,
+            other => panic!("{scenario}: unexpected state {other:?}"),
+        };
+        assert_eq!(
+            (retried, *retry_count),
+            (expect_retry, expect_count),
+            "{scenario}"
+        );
+    }
 }

@@ -254,6 +254,7 @@ pub(crate) async fn forge_agent_control_with_firmware_clock(
                         result: None,
                         ..
                     },
+                    ..
                 },
             }
         );
@@ -548,6 +549,7 @@ pub(crate) async fn forge_agent_control_with_firmware_clock(
                                 result: None,
                                 ..
                             },
+                        ..
                     },
             } => {
                 let poll_time: chrono::DateTime<chrono::Utc> = sqlx::query_scalar("SELECT NOW()")
@@ -654,7 +656,10 @@ pub(crate) async fn forge_agent_control_with_firmware_clock(
                         reprovision_state, ..
                     }
                     | ManagedHostState::Assigned {
-                        instance_state: InstanceState::HostReprovision { reprovision_state },
+                        instance_state:
+                            InstanceState::HostReprovision {
+                                reprovision_state, ..
+                            },
                     } = &mut next_state
                         && let HostReprovisionState::WaitingForScoutUpgrade {
                             delivered_at,

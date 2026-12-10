@@ -76,7 +76,7 @@ async fn run_until_reprovision_state(
                     reprovision_state, ..
                 }
                 | ManagedHostState::Assigned {
-                    instance_state: InstanceState::HostReprovision { reprovision_state },
+                    instance_state: InstanceState::HostReprovision { reprovision_state, .. },
                 } => reprovision_state,
                 state => panic!(
                     "machine {} left reprovisioning while waiting for {expected_state}: {state:?}",
@@ -924,7 +924,10 @@ async fn test_instance_upgrading_actual_part_2(
     let ManagedHostState::Assigned { instance_state } = host.state.clone().value else {
         panic!("Unexpected state {:?}", host.state);
     };
-    let InstanceState::HostReprovision { reprovision_state } = instance_state else {
+    let InstanceState::HostReprovision {
+        reprovision_state, ..
+    } = instance_state
+    else {
         panic!("Unexpected state {:?}", host.state)
     };
     let HostReprovisionState::CheckingFirmwareV2 { .. } = reprovision_state else {
@@ -969,7 +972,10 @@ async fn test_instance_upgrading_actual_part_2(
     let ManagedHostState::Assigned { instance_state } = host.state.clone().value else {
         panic!("Unexpected state {:?}", host.state);
     };
-    let InstanceState::HostReprovision { reprovision_state } = instance_state else {
+    let InstanceState::HostReprovision {
+        reprovision_state, ..
+    } = instance_state
+    else {
         panic!("Unexpected state {:?}", host.state)
     };
     let HostReprovisionState::WaitingForFirmwareUpgrade { firmware_type, .. } = reprovision_state
@@ -1008,7 +1014,10 @@ async fn test_instance_upgrading_actual_part_2(
     let ManagedHostState::Assigned { instance_state } = host.state.clone().value else {
         panic!("Unexpected state {:?}", host.state);
     };
-    let InstanceState::HostReprovision { reprovision_state } = instance_state else {
+    let InstanceState::HostReprovision {
+        reprovision_state, ..
+    } = instance_state
+    else {
         panic!("Unexpected state {:?}", host.state)
     };
     let HostReprovisionState::ResetForNewFirmware { .. } = reprovision_state else {
@@ -1046,7 +1055,10 @@ async fn test_instance_upgrading_actual_part_2(
     let ManagedHostState::Assigned { instance_state } = host.state.clone().value else {
         panic!("Unexpected state {:?}", host.state);
     };
-    let InstanceState::HostReprovision { reprovision_state } = instance_state else {
+    let InstanceState::HostReprovision {
+        reprovision_state, ..
+    } = instance_state
+    else {
         panic!("Unexpected state {:?}", host.state)
     };
     let HostReprovisionState::NewFirmwareReportedWait { .. } = reprovision_state else {
@@ -1112,7 +1124,10 @@ async fn test_instance_upgrading_actual_part_2(
     let ManagedHostState::Assigned { instance_state } = host.state.clone().value else {
         panic!("Unexpected state {:?}", host.state);
     };
-    let InstanceState::HostReprovision { reprovision_state } = instance_state else {
+    let InstanceState::HostReprovision {
+        reprovision_state, ..
+    } = instance_state
+    else {
         panic!("Unexpected state {:?}", host.state)
     };
     let HostReprovisionState::CheckingFirmwareRepeatV2 { .. } = reprovision_state else {
@@ -1170,7 +1185,10 @@ async fn test_instance_upgrading_actual_part_3(
     let ManagedHostState::Assigned { instance_state } = host.state.clone().value else {
         panic!("Unexpected state {:?}", host.state);
     };
-    let InstanceState::HostReprovision { reprovision_state } = instance_state else {
+    let InstanceState::HostReprovision {
+        reprovision_state, ..
+    } = instance_state
+    else {
         panic!("Unexpected state {:?}", host.state)
     };
     let HostReprovisionState::WaitingForFirmwareUpgrade {
@@ -1215,7 +1233,10 @@ async fn test_instance_upgrading_actual_part_3(
     let ManagedHostState::Assigned { instance_state } = host.state.clone().value else {
         panic!("Unexpected state {:?}", host.state);
     };
-    let InstanceState::HostReprovision { reprovision_state } = instance_state else {
+    let InstanceState::HostReprovision {
+        reprovision_state, ..
+    } = instance_state
+    else {
         panic!("Unexpected state {:?}", host.state)
     };
     let HostReprovisionState::CheckingFirmwareV2 {
@@ -1238,7 +1259,10 @@ async fn test_instance_upgrading_actual_part_3(
     let ManagedHostState::Assigned { instance_state } = host.state.clone().value else {
         panic!("Unexpected state {:?}", host.state);
     };
-    let InstanceState::HostReprovision { reprovision_state } = instance_state else {
+    let InstanceState::HostReprovision {
+        reprovision_state, ..
+    } = instance_state
+    else {
         panic!("Unexpected state {:?}", host.state)
     };
     let HostReprovisionState::ResetForNewFirmware {
@@ -1315,7 +1339,10 @@ async fn test_instance_upgrading_actual_part_3(
     let ManagedHostState::Assigned { instance_state } = host.state.clone().value else {
         panic!("Unexpected state {:?}", host.state);
     };
-    let InstanceState::HostReprovision { reprovision_state } = instance_state else {
+    let InstanceState::HostReprovision {
+        reprovision_state, ..
+    } = instance_state
+    else {
         panic!("Unexpected state {:?}", host.state)
     };
     let HostReprovisionState::NewFirmwareReportedWait { .. } = reprovision_state else {
@@ -1354,7 +1381,10 @@ async fn test_instance_upgrading_actual_part_3(
     let ManagedHostState::Assigned { instance_state } = host.state.clone().value else {
         panic!("Unexpected state {:?}", host.state);
     };
-    let InstanceState::HostReprovision { reprovision_state } = instance_state else {
+    let InstanceState::HostReprovision {
+        reprovision_state, ..
+    } = instance_state
+    else {
         panic!("Unexpected state {:?}", host.state)
     };
     let HostReprovisionState::CheckingFirmwareRepeatV2 { .. } = reprovision_state else {

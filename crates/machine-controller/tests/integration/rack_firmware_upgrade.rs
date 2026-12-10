@@ -253,6 +253,7 @@ async fn assigned_host_bypasses_legacy_check_and_returns_ready_on_completion(
                     firmware_type: None,
                     firmware_number: None,
                 },
+                retry_count: 0,
             },
         },
         RackFirmwareUpgradeState::Completed,
@@ -269,6 +270,7 @@ async fn assigned_host_bypasses_legacy_check_and_returns_ready_on_completion(
         ManagedHostState::Assigned {
             instance_state: InstanceState::HostReprovision {
                 reprovision_state: HostReprovisionState::WaitingForRackFirmwareUpgrade,
+                ..
             },
         }
     ));

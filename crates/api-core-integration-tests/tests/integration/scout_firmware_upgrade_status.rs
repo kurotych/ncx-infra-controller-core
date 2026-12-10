@@ -70,6 +70,7 @@ fn assigned_waiting_state(upgrade_task_id: &str) -> ManagedHostState {
     ManagedHostState::Assigned {
         instance_state: InstanceState::HostReprovision {
             reprovision_state: waiting_reprovision_state(upgrade_task_id),
+            retry_count: 0,
         },
     }
 }
@@ -153,7 +154,9 @@ async fn stores_successful_result_for_assigned_host(pool: PgPool) {
 
     let machine = mh.host.machine().await;
     let ManagedHostState::Assigned {
-        instance_state: InstanceState::HostReprovision { reprovision_state },
+        instance_state: InstanceState::HostReprovision {
+            reprovision_state, ..
+        },
     } = machine.current_state()
     else {
         panic!("assigned host reprovision wrapper was not preserved");

@@ -388,6 +388,7 @@ impl NextState for InstanceNextStateResolver {
                                 firmware_type: None,
                                 firmware_number: None,
                             },
+                            retry_count: 0,
                         },
                     })
                 } else {

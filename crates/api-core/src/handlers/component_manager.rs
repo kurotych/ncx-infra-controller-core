@@ -2683,6 +2683,7 @@ fn machine_firmware_failure_reason(machine: &HostMachine) -> Option<String> {
             instance_state:
                 model::machine::InstanceState::HostReprovision {
                     reprovision_state: HostReprovisionState::FailedFirmwareUpgrade { reason, .. },
+                    ..
                 },
         } => reason,
         _ => return None,
@@ -8403,6 +8404,7 @@ mod tests {
                 ManagedHostState::Assigned {
                     instance_state: model::machine::InstanceState::HostReprovision {
                         reprovision_state,
+                        retry_count: 0,
                     },
                 }
             } else {

@@ -466,57 +466,58 @@ mod tests {
             .unwrap(),
         };
         scenarios!(
-            run = |machine_state| {
-                instance_status_tenant_state(
-                    machine_state, SyncState::Synced, false, None, true, true, true,
-                ).map_err(drop)
-            };
-            "release retains terminating status" {
-                ManagedHostState::Assigned { instance_state: InstanceState::SwitchToAdminNetwork }
-                    => Yields(TenantState::Terminating),
-                ManagedHostState::Assigned { instance_state: InstanceState::WaitingForNetworkReconfig }
-                    => Yields(TenantState::Terminating),
-                ManagedHostState::ForceDeletion => Yields(TenantState::Terminating),
-                ManagedHostState::Reset { reset_state: model::machine::ResetState::DeletingInstance }
-                    => Yields(TenantState::Terminating),
-            }
-            "platform reconfiguration remains visible" {
-                ManagedHostState::Assigned { instance_state: InstanceState::WaitingForDpusToUp }
-                    => Yields(TenantState::Configuring),
-                ManagedHostState::Assigned {
-                    instance_state: InstanceState::HostPlatformConfiguration {
-                        platform_config_state: model::machine::HostPlatformConfigurationState::CheckHostConfig,
-                    },
-                } => Yields(TenantState::Configuring),
-            }
-            "reprovision and DPA work remain updating" {
-                ManagedHostState::Assigned {
-                    instance_state: InstanceState::BootingWithDiscoveryImage { retry: Default::default() },
-                } => Yields(TenantState::Updating),
-                ManagedHostState::Assigned {
-                    instance_state: InstanceState::DPUReprovision {
-                        dpu_states: DpuReprovisionStates { states: HashMap::new() },
-                    },
-                } => Yields(TenantState::Updating),
-                ManagedHostState::Assigned {
-                    instance_state: InstanceState::HostReprovision {
-                        reprovision_state: model::machine::HostReprovisionState::CheckingFirmwareV2 {
-                            firmware_type: None, firmware_number: None,
-                        },
-                    },
-                } => Yields(TenantState::Updating),
-                ManagedHostState::Assigned { instance_state: InstanceState::DpaProvisioning }
-                    => Yields(TenantState::Updating),
-                ManagedHostState::Assigned { instance_state: InstanceState::WaitingForDpaToBeReady }
-                    => Yields(TenantState::Updating),
-            }
-            "failure is not hidden by repair or operator networking" {
-                ManagedHostState::Assigned { instance_state: failed } => Yields(TenantState::Failed),
-            }
-            "unrelated pre-allocation states stay invalid for a tenant" {
-                ManagedHostState::Created => Yields(TenantState::Invalid),
-            }
-        );
+                    run = |machine_state| {
+                        instance_status_tenant_state(
+                            machine_state, SyncState::Synced, false, None, true, true, true,
+                        ).map_err(drop)
+                    };
+                    "release retains terminating status" {
+                        ManagedHostState::Assigned { instance_state: InstanceState::SwitchToAdminNetwork }
+                            => Yields(TenantState::Terminating),
+                        ManagedHostState::Assigned { instance_state: InstanceState::WaitingForNetworkReconfig }
+                            => Yields(TenantState::Terminating),
+                        ManagedHostState::ForceDeletion => Yields(TenantState::Terminating),
+                        ManagedHostState::Reset { reset_state: model::machine::ResetState::DeletingInstance }
+                            => Yields(TenantState::Terminating),
+                    }
+                    "platform reconfiguration remains visible" {
+                        ManagedHostState::Assigned { instance_state: InstanceState::WaitingForDpusToUp }
+                            => Yields(TenantState::Configuring),
+                        ManagedHostState::Assigned {
+                            instance_state: InstanceState::HostPlatformConfiguration {
+                                platform_config_state: model::machine::HostPlatformConfigurationState::CheckHostConfig,
+                            },
+                        } => Yields(TenantState::Configuring),
+                    }
+                    "reprovision and DPA work remain updating" {
+                        ManagedHostState::Assigned {
+                            instance_state: InstanceState::BootingWithDiscoveryImage { retry: Default::default() },
+                        } => Yields(TenantState::Updating),
+                        ManagedHostState::Assigned {
+                            instance_state: InstanceState::DPUReprovision {
+                                dpu_states: DpuReprovisionStates { states: HashMap::new() },
+                            },
+                        } => Yields(TenantState::Updating),
+                        ManagedHostState::Assigned {
+                            instance_state: InstanceState::HostReprovision {
+                                reprovision_state: model::machine::HostReprovisionState::CheckingFirmwareV2 {
+                                    firmware_type: None, firmware_number: None,
+                                },
+        retry_count: 0,
+        },
+                        } => Yields(TenantState::Updating),
+                        ManagedHostState::Assigned { instance_state: InstanceState::DpaProvisioning }
+                            => Yields(TenantState::Updating),
+                        ManagedHostState::Assigned { instance_state: InstanceState::WaitingForDpaToBeReady }
+                            => Yields(TenantState::Updating),
+                    }
+                    "failure is not hidden by repair or operator networking" {
+                        ManagedHostState::Assigned { instance_state: failed } => Yields(TenantState::Failed),
+                    }
+                    "unrelated pre-allocation states stay invalid for a tenant" {
+                        ManagedHostState::Created => Yields(TenantState::Invalid),
+                    }
+                );
     }
 
     #[test]

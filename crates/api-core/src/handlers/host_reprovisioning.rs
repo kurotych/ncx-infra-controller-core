@@ -175,7 +175,7 @@ pub(crate) async fn report_scout_firmware_upgrade_status(
 
     enum HostReprovisionContext {
         Ready { retry_count: u32 },
-        Assigned,
+        Assigned { retry_count: u32 },
     }
 
     let (reprovision_state, context) = match machine.current_state().clone() {
@@ -187,8 +187,15 @@ pub(crate) async fn report_scout_firmware_upgrade_status(
             HostReprovisionContext::Ready { retry_count },
         ),
         ManagedHostState::Assigned {
-            instance_state: InstanceState::HostReprovision { reprovision_state },
-        } => (reprovision_state, HostReprovisionContext::Assigned),
+            instance_state:
+                InstanceState::HostReprovision {
+                    reprovision_state,
+                    retry_count,
+                },
+        } => (
+            reprovision_state,
+            HostReprovisionContext::Assigned { retry_count },
+        ),
         _ => {
             return Err(CarbideError::FailedPrecondition(format!(
                 "machine {machine_id} is not in WaitingForScoutUpgrade state"
@@ -254,8 +261,11 @@ pub(crate) async fn report_scout_firmware_upgrade_status(
             reprovision_state,
             retry_count,
         },
-        HostReprovisionContext::Assigned => ManagedHostState::Assigned {
-            instance_state: InstanceState::HostReprovision { reprovision_state },
+        HostReprovisionContext::Assigned { retry_count } => ManagedHostState::Assigned {
+            instance_state: InstanceState::HostReprovision {
+                reprovision_state,
+                retry_count,
+            },
         },
     };
 

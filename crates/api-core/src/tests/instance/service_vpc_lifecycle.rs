@@ -6179,7 +6179,7 @@ async fn graceful_force_delete_restores_saved_release_power_without_advancing_li
                 .status
                 .last_reboot_requested
                 .expect("previous On request");
-            let firmware_reset = assigned(InstanceState::HostReprovision { reprovision_state });
+            let firmware_reset = assigned(InstanceState::HostReprovision { reprovision_state, retry_count: 0 });
             // Save only the firmware checkpoint so its absent PowerOff record drives this distinct case.
             let mut txn = fixture.env.db_txn().await;
             let host = fixture.host.host().db_machine(&mut txn).await;
@@ -6318,6 +6318,7 @@ async fn graceful_force_delete_recovers_interrupted_firmware_initial_reset(
                         firmware_type: None,
                         firmware_number: None,
                     },
+                    retry_count: 0,
                 },
             },
             None,
@@ -6338,6 +6339,7 @@ async fn graceful_force_delete_recovers_interrupted_firmware_initial_reset(
                         phase: InitialResetPhase::Start,
                         ..
                     },
+                    ..
                 },
             }
         ));
@@ -6397,6 +6399,7 @@ async fn graceful_force_delete_recovers_interrupted_firmware_initial_reset(
                             phase: InitialResetPhase::PowerOffObserved,
                             last_time: observed_off_at,
                         },
+                    ..
                 },
         } = &observed.managed_state
         else {
@@ -6445,6 +6448,7 @@ async fn graceful_force_delete_recovers_interrupted_firmware_initial_reset(
                         phase: InitialResetPhase::PowerOffObserved,
                         last_time: off_time, // Drive the observed-Off grace deadline.
                     },
+                    retry_count: 0,
                 },
             };
             let mut txn = env.db_txn().await;

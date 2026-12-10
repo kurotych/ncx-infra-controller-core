@@ -1140,7 +1140,8 @@ stateDiagram-v2
     HR_CheckingFirmware --> hr_completed : No FW config, Assigned host, ForceRestart
     HR_CheckingFirmwareRepeat --> hr_completed : No FW config, Assigned host, ForceRestart
     HR_CheckingFirmware --> HR_WaitingForUpload
-    HR_WaitingForUpload --> HR_CheckingFirmwareRepeat : No upload status upload error
+    HR_WaitingForUpload --> HR_CheckingFirmwareRepeat : No upload status
+    HR_WaitingForUpload --> HR_FailedFirmwareUpgrade : Upload failed
     HR_WaitingForUpload --> HR_WaitingForFirmwareUpgrade : Upload success
     HR_WaitingForFirmwareUpgrade --> HR_WaitingForUpload : Update AND has more
     HR_WaitingForFirmwareUpgrade --> HR_ResetForNewFirmware : Updated last

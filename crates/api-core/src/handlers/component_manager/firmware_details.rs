@@ -143,7 +143,10 @@ pub(super) fn machine(
             reprovision_state, ..
         }
         | ManagedHostState::Assigned {
-            instance_state: InstanceState::HostReprovision { reprovision_state },
+            instance_state:
+                InstanceState::HostReprovision {
+                    reprovision_state, ..
+                },
         } => Some(reprovision_state),
         _ => None,
     };

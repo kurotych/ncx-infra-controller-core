@@ -3917,6 +3917,7 @@ impl StateHandler for MachineStateHandler {
                                     phase: InitialResetPhase::Start,
                                     ..
                                 },
+                            ..
                         },
                 } => Some((None, self.reachability_params.power_down_wait, true)),
                 // Firmware records this reset checkpoint instead of PowerOff; a later accepted On consumes it.
@@ -3930,6 +3931,7 @@ impl StateHandler for MachineStateHandler {
                                         | InitialResetPhase::BMCWasReset,
                                     last_time,
                                 },
+                            ..
                         },
                 } => (!mh_snapshot
                     .host_snapshot
@@ -3955,6 +3957,7 @@ impl StateHandler for MachineStateHandler {
                                         Some(PowerDrainState::Off | PowerDrainState::Powercycle),
                                     ..
                                 },
+                            ..
                         },
                 } => {
                     // Honor the saved drain deadline without adding another power-down grace period.
@@ -10782,6 +10785,7 @@ impl StateHandler for InstanceStateHandler {
                             ManagedHostState::Assigned {
                                 instance_state: InstanceState::HostReprovision {
                                     reprovision_state,
+                                    retry_count: 0,
                                 },
                             },
                         ))
@@ -11871,33 +11875,30 @@ impl HostFirmwareScenario {
                 retry_count: host_retry_count,
             },
             HostFirmwareScenario::Instance => ManagedHostState::Assigned {
-                instance_state: InstanceState::HostReprovision { reprovision_state },
+                instance_state: InstanceState::HostReprovision {
+                    reprovision_state,
+                    retry_count: host_retry_count,
+                },
             },
         }
     }
 
+    /// The state after a failed firmware upload. `FailedFirmwareUpgrade`
+    /// waits the retry interval and applies the retry limit, for an assigned
+    /// host and for an unassigned host.
     fn upload_failed_state(
         &self,
         firmware_type: FirmwareComponentType,
-        firmware_number: Option<u32>,
         retry_count: u32,
     ) -> ManagedHostState {
-        let reprovision_state = match self {
-            // Unassigned hosts have a persisted retry budget. Route failures
-            // through its backoff instead of immediately resubmitting uploads.
-            Self::Ready => HostReprovisionState::FailedFirmwareUpgrade {
+        self.actual_new_state(
+            HostReprovisionState::FailedFirmwareUpgrade {
                 firmware_type,
                 report_time: Some(Utc::now()),
                 reason: Some("firmware upload failed".to_string()),
             },
-            // Assigned firmware states have no persisted retry counter. Keep
-            // that existing behavior separate from the unassigned-host fix.
-            Self::Instance => HostReprovisionState::CheckingFirmwareRepeatV2 {
-                firmware_type: Some(firmware_type),
-                firmware_number,
-            },
-        };
-        self.actual_new_state(reprovision_state, retry_count)
+            retry_count,
+        )
     }
 
     fn complete_state(&self) -> ManagedHostState {
@@ -12050,7 +12051,10 @@ impl HostUpgradeState {
                 0,
             ),
             ManagedHostState::Assigned { instance_state } => match &instance_state {
-                InstanceState::HostReprovision { reprovision_state } => (reprovision_state, 0),
+                InstanceState::HostReprovision {
+                    reprovision_state,
+                    retry_count,
+                } => (reprovision_state, *retry_count),
                 InstanceState::Ready => (
                     &HostReprovisionState::CheckingFirmwareV2 {
                         firmware_type: None,
@@ -12329,15 +12333,12 @@ impl HostUpgradeState {
                     ));
                 }
 
-                // An assigned host has no stored retry count, so the limit
-                // cannot apply to it. It always retries.
-                let can_retry = matches!(scenario, HostFirmwareScenario::Instance)
-                    || retry_count
-                        < ctx
-                            .services
-                            .site_config
-                            .firmware_global
-                            .max_firmware_upgrade_retries;
+                let can_retry = retry_count
+                    < ctx
+                        .services
+                        .site_config
+                        .firmware_global
+                        .max_firmware_upgrade_retries;
                 let waited_enough = Utc::now()
                     .signed_duration_since(report_time.unwrap_or(Utc::now()))
                     >= ctx
@@ -13335,12 +13336,11 @@ impl HostUpgradeState {
                                     state.managed_state.get_host_repro_retry_count(),
                                 )))
                             }
+                            // The upload status stays until the
+                            // FailedFirmwareUpgrade state clears it.
                             UploadResult::Failure => Ok(StateHandlerOutcome::transition(
-                                self.async_firmware_uploader.failed_upload_state(
-                                    &machine_id,
-                                    scenario,
+                                scenario.upload_failed_state(
                                     *firmware_type,
-                                    *firmware_number,
                                     state.managed_state.get_host_repro_retry_count(),
                                 ),
                             )),
@@ -14096,22 +14096,6 @@ impl AsyncFirmwareUploader {
         let hashmap = self.active_uploads.lock().expect("lock poisoned");
         hashmap.get(id).cloned()
     }
-    fn failed_upload_state(
-        &self,
-        id: &HostMachineId,
-        scenario: HostFirmwareScenario,
-        firmware_type: FirmwareComponentType,
-        firmware_number: Option<u32>,
-        retry_count: u32,
-    ) -> ManagedHostState {
-        // Assigned hosts retain their existing retry behavior. An unassigned
-        // failure is consumed only by the persisted FailedFirmwareUpgrade state.
-        if matches!(scenario, HostFirmwareScenario::Instance) {
-            self.finish_upload(id);
-        }
-        scenario.upload_failed_state(firmware_type, firmware_number, retry_count)
-    }
-
     fn finish_upload(&self, id: &HostMachineId) {
         let mut hashmap = self.active_uploads.lock().expect("lock poisoned");
         hashmap.remove(id);
@@ -16357,67 +16341,52 @@ mod tests {
         assert_eq!(limiter.available_permits(), 1);
     }
 
+    /// A failed upload uses `FailedFirmwareUpgrade` and keeps the retry count,
+    /// for an unassigned host and for an assigned host.
     #[test]
-    fn failed_upload_survives_an_uncommitted_failure_transition() {
-        let uploader = AsyncFirmwareUploader::default();
-        let id = "fm100htes3rn1npvbtm5qd57dkilaag7ljugl1llmm7rfuq1ov50i0rpl30"
-            .parse::<HostMachineId>()
-            .unwrap();
-        uploader
-            .active_uploads
-            .lock()
-            .unwrap()
-            .insert(id, Some(UploadResult::Failure));
-        // Discard the first transition as a failed state commit would. The
-        // next observation must not mistake the missing result for a restart
-        // and immediately upload again outside the failure retry budget.
-        for _ in 0..2 {
-            let next = uploader.failed_upload_state(
-                &id,
-                HostFirmwareScenario::Ready,
-                FirmwareComponentType::Bmc,
-                Some(0),
-                FirmwareGlobal::max_firmware_upgrade_retries_default(),
-            );
-            assert!(next.host_repro_retries_exhausted(
-                FirmwareGlobal::max_firmware_upgrade_retries_default()
-            ));
-            assert!(matches!(
-                next,
-                ManagedHostState::HostReprovision {
-                    reprovision_state: HostReprovisionState::FailedFirmwareUpgrade {
+    fn failed_upload_enters_failed_firmware_upgrade_with_the_retry_count() {
+        let max_retries = FirmwareGlobal::max_firmware_upgrade_retries_default();
+        for scenario in [HostFirmwareScenario::Ready, HostFirmwareScenario::Instance] {
+            let next = scenario.upload_failed_state(FirmwareComponentType::Bmc, max_retries);
+            let reprovision_state = match (&scenario, &next) {
+                (
+                    HostFirmwareScenario::Ready,
+                    ManagedHostState::HostReprovision {
+                        reprovision_state, ..
+                    },
+                )
+                | (
+                    HostFirmwareScenario::Instance,
+                    ManagedHostState::Assigned {
+                        instance_state:
+                            InstanceState::HostReprovision {
+                                reprovision_state, ..
+                            },
+                    },
+                ) => reprovision_state,
+                _ => panic!("{scenario:?}: unexpected state {next:?}"),
+            };
+            assert!(
+                matches!(
+                    reprovision_state,
+                    HostReprovisionState::FailedFirmwareUpgrade {
                         firmware_type: FirmwareComponentType::Bmc,
                         report_time: Some(_),
                         ..
-                    },
-                    ..
-                }
-            ));
-            assert!(matches!(
-                uploader.upload_status(&id),
-                Some(Some(UploadResult::Failure))
-            ));
+                    }
+                ),
+                "{scenario:?}: {reprovision_state:?}"
+            );
+            assert_eq!(
+                next.get_host_repro_retry_count(),
+                max_retries,
+                "{scenario:?}"
+            );
+            assert!(
+                next.host_repro_retries_exhausted(max_retries),
+                "{scenario:?}"
+            );
         }
-        // Assigned firmware retains its pre-existing immediate retry policy.
-        let next = uploader.failed_upload_state(
-            &id,
-            HostFirmwareScenario::Instance,
-            FirmwareComponentType::Bmc,
-            Some(2),
-            0,
-        );
-        assert!(matches!(
-            next,
-            ManagedHostState::Assigned {
-                instance_state: InstanceState::HostReprovision {
-                    reprovision_state: HostReprovisionState::CheckingFirmwareRepeatV2 {
-                        firmware_type: Some(FirmwareComponentType::Bmc),
-                        firmware_number: Some(2),
-                    },
-                },
-            }
-        ));
-        assert!(uploader.upload_status(&id).is_none());
     }
 
     #[test]

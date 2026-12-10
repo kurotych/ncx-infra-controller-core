@@ -436,22 +436,22 @@ state commit fails, so this is not an exactly-once guarantee.
 
 ### Firmware execution failures
 
-Transient upload failures and interrupted asynchronous uploads return to
-firmware checking and are attempted again. A failed Scout result, failed local
-script, terminal Redfish task, or firmware that exhausts its activation-reset
-retries moves the host to `FailedFirmwareUpgrade`.
+An interrupted asynchronous upload, which leaves no upload status, returns to
+firmware checking and is attempted again. A failed upload, failed Scout result,
+failed local script, terminal Redfish task, or firmware that exhausts its
+activation-reset retries moves the host to `FailedFirmwareUpgrade`.
 
 NICo waits `firmware_global.host_firmware_upgrade_retry_interval` before
-retrying that workflow. The default interval is 60 minutes. An unassigned host
-in the top-level `HostReprovision` state has a budget of
-`firmware_global.max_firmware_upgrade_retries` retries (default `5`). After it
-is exhausted, the host remains failed and is counted by
+retrying that workflow. The default interval is 60 minutes. A host has a budget
+of `firmware_global.max_firmware_upgrade_retries` retries (default `5`). The
+budget applies to an unassigned host in the top-level `HostReprovision` state
+and to an assigned host in `Assigned/HostReprovision`. After it is exhausted,
+the host remains in `FailedFirmwareUpgrade` and is counted by
 `carbide_exhausted_reprovision_retry_count`.
 
-> **Current limitation:** Assigned-host firmware work stores its substate under
-> `Assigned` without a persisted host retry counter. It therefore retries at
-> the configured interval without reaching the five-retry limit or the
-> exhausted-retry metric.
+An assigned host boots the discovery image during firmware work, and its
+instance reports `Updating`. When the budget is exhausted, the instance stays
+in `Updating` until an operator resets host reprovisioning.
 
 A retained Scout script claim blocks another script execution, including tasks
 with a fresh UUID. Core still retries at the configured interval; those attempts
@@ -460,7 +460,7 @@ fail before downloading and consume the existing retry budget. Refer to
 
 Correct the artifact, script, BMC, inventory matcher, or platform condition
 before forcing another attempt. Then reset host reprovisioning to firmware
-checking and, for an unassigned host, clear the retry count:
+checking and clear the retry count:
 
 ```bash
 nico-admin-cli -a <core-api-url> managed-host \

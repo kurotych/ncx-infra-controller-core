@@ -448,7 +448,10 @@ fn active_host_target_and_outstanding_request_remain_independent() {
             };
             host.state.value = if case.assigned {
                 ManagedHostState::Assigned {
-                    instance_state: InstanceState::HostReprovision { reprovision_state },
+                    instance_state: InstanceState::HostReprovision {
+                        reprovision_state,
+                        retry_count: 0,
+                    },
                 }
             } else {
                 ManagedHostState::HostReprovision {
